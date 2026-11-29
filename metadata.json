@@ -1,0 +1,8 @@
+{
+  "name": "Apex Holdings Limited",
+  "description": "Diversified corporate management and export manufacturing group in Bangladesh across Textiles & Apparel, Frozen & Convenience Foods, Agro & Bio-inputs, Specialty Chemicals, and Renewable Energy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
