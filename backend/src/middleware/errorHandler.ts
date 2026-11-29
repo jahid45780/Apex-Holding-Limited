@@ -89,6 +89,47 @@ export function errorHandler(
     return;
   }
 
+  if (err instanceof Error && err.name === 'CastError') {
+    res.status(400).json({
+      success: false,
+      code: 'INVALID_ID',
+      message: 'Invalid identifier format.',
+    });
+    return;
+  }
+
+  if (err instanceof Error && err.name === 'ValidationError') {
+    res.status(400).json({
+      success: false,
+      code: 'VALIDATION_ERROR',
+      message,
+    });
+    return;
+  }
+
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    (err as { code?: number }).code === 11000
+  ) {
+    res.status(409).json({
+      success: false,
+      code: 'DUPLICATE_RECORD',
+      message: 'A record with that unique value already exists.',
+    });
+    return;
+  }
+
+  if (err instanceof Error && (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError')) {
+    res.status(401).json({
+      success: false,
+      code: err.name === 'TokenExpiredError' ? 'TOKEN_EXPIRED' : 'INVALID_TOKEN',
+      message: 'Invalid or expired authentication token.',
+    });
+    return;
+  }
+
   if (message.includes('Unsupported file type') || message.includes('File too large')) {
     res.status(400).json({ success: false, message });
     return;

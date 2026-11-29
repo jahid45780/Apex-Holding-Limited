@@ -182,12 +182,16 @@ export async function createProduct(req: AuthenticatedRequest, res: Response): P
 }
 
 export async function updateProduct(req: AuthenticatedRequest, res: Response): Promise<void> {
-  const payload = {
-    ...req.body,
-    subsidiaryId: req.body.subsidiaryId || null,
-    categoryId: req.body.categoryId || null,
-  };
-  if (payload.slug) payload.slug = toSlug(payload.slug);
+  const payload: Record<string, unknown> = { ...req.body };
+  if (req.body.subsidiaryId !== undefined) {
+    payload.subsidiaryId = req.body.subsidiaryId || null;
+  }
+  if (req.body.categoryId !== undefined) {
+    payload.categoryId = req.body.categoryId || null;
+  }
+  if (typeof payload.slug === 'string' && payload.slug) {
+    payload.slug = toSlug(payload.slug);
+  }
 
   const product = await Product.findByIdAndUpdate(req.params.id, payload, {
     new: true,

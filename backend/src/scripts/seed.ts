@@ -1,18 +1,28 @@
-import { connectDatabase } from '../config/db';
+import { connectDatabase, disconnectDatabase } from '../config/db';
+import { validateEnvironment } from '../config/env';
 import { seedInitialDatabaseIfEmpty } from '../services/seedService';
 
 async function run() {
-  const connected = await connectDatabase();
-  if (!connected) {
-    console.error('Failed to connect to MongoDB. Ensure MONGODB_URI is set in .env.');
+  const envCheck = validateEnvironment({ requireDatabase: true });
+  if (!envCheck.valid) {
     process.exit(1);
   }
-  await seedInitialDatabaseIfEmpty();
-  console.log('Apex Holdings MongoDB seed completed.');
-  process.exit(0);
+
+  const connected = await connectDatabase();
+  if (!connected) {
+    console.error('[Seed] Failed to connect to MongoDB. Check MONGODB_URI and network access.');
+    process.exit(1);
+  }
+
+  try {
+    await seedInitialDatabaseIfEmpty();
+    console.log('[Seed] Apex Holdings MongoDB seed completed.');
+  } finally {
+    await disconnectDatabase();
+  }
 }
 
 run().catch((err) => {
-  console.error('Seed error:', err);
+  console.error('[Seed] Fatal seed error:', err);
   process.exit(1);
 });

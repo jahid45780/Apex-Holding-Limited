@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import readline from 'readline';
-import { connectDatabase } from '../config/db';
-import { env } from '../config/env';
+import { connectDatabase, disconnectDatabase } from '../config/db';
+import { env, validateEnvironment } from '../config/env';
 import { Admin } from '../models/Admin';
 
 function prompt(question: string): Promise<string> {
@@ -15,42 +15,63 @@ function prompt(question: string): Promise<string> {
 }
 
 async function run() {
+  const envCheck = validateEnvironment({ requireDatabase: true });
+  if (!envCheck.valid) {
+    process.exit(1);
+  }
+
   const connected = await connectDatabase();
   if (!connected) {
-    console.error('Failed to connect to MongoDB. Check MONGODB_URI.');
+    console.error('[Create Admin] Failed to connect to MongoDB. Check MONGODB_URI.');
     process.exit(1);
   }
 
-  const email = (env.initialAdminEmail || (await prompt('Admin Email: '))).toLowerCase();
-  const password = env.initialAdminPassword || (await prompt('Admin Password (min 8 chars): '));
-  const name = (await prompt('Admin Full Name (default: Apex Super Admin): ')) || 'Apex Super Admin';
+  try {
+    const hasEnvCredentials = Boolean(env.adminEmail && env.adminPassword);
+    const email = (env.adminEmail || (await prompt('Admin Email: '))).toLowerCase();
+    const password = env.adminPassword || (await prompt('Admin Password (min 8 chars): '));
+    const name = hasEnvCredentials
+      ? env.adminName || 'Apex Super Admin'
+      : (await prompt(`Admin Full Name (default: ${env.adminName}): `)) || env.adminName;
 
-  if (!email || password.length < 8) {
-    console.error('Valid email and password (min 8 characters) are required.');
-    process.exit(1);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8) {
+      console.error('[Create Admin] Valid email and password (min 8 characters) are required.');
+      process.exitCode = 1;
+      return;
+    }
+
+    const [existingByEmail, superAdminCount] = await Promise.all([
+      Admin.findOne({ email }),
+      Admin.countDocuments({ role: 'super_admin' }),
+    ]);
+
+    if (existingByEmail) {
+      console.log(`[Create Admin] Admin already exists for ${email}. No duplicate created.`);
+      return;
+    }
+
+    if (superAdminCount > 0) {
+      console.log('[Create Admin] A Super Admin account already exists in MongoDB. No duplicate created.');
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+    await Admin.create({
+      name,
+      email,
+      passwordHash,
+      role: 'super_admin',
+      status: 'active',
+      designation: 'Chief Systems Administrator',
+    });
+
+    console.log(`[Create Admin] Super Admin created successfully for ${email}.`);
+  } finally {
+    await disconnectDatabase();
   }
-
-  const existing = await Admin.findOne({ email });
-  if (existing) {
-    console.log(`Admin already exists for ${email}.`);
-    process.exit(0);
-  }
-
-  const passwordHash = await bcrypt.hash(password, 12);
-  await Admin.create({
-    name,
-    email,
-    passwordHash,
-    role: 'super_admin',
-    status: 'active',
-    designation: 'Chief Systems Administrator',
-  });
-
-  console.log(`Super Admin created successfully for ${email}.`);
-  process.exit(0);
 }
 
 run().catch((err) => {
-  console.error('Create admin error:', err);
+  console.error('[Create Admin] Fatal error:', err);
   process.exit(1);
 });

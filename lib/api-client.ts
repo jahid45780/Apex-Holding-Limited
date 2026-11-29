@@ -13,6 +13,16 @@ export function getInMemoryAuthToken(): string | null {
   return inMemoryToken;
 }
 
+export const AUTH_EXPIRED_EVENT = 'apex-auth-expired';
+
+const PUBLIC_AUTH_PATHS = new Set([
+  '/auth/login',
+  '/auth/setup',
+  '/auth/setup-status',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+]);
+
 export interface ApiResponse<T> {
   success: boolean;
   data: T;
@@ -43,7 +53,8 @@ export async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${inMemoryToken}`);
   }
 
-  const url = path.startsWith('http') ? path : `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = path.startsWith('http') ? path : `${API_BASE}${normalizedPath}`;
   const res = await fetch(url, {
     credentials: 'include',
     ...rest,
@@ -60,6 +71,19 @@ export async function apiFetch<T>(
 
   const json = (await res.json()) as ApiResponse<T>;
   if (!res.ok || !json.success) {
+    if (
+      res.status === 401 &&
+      typeof window !== 'undefined' &&
+      !PUBLIC_AUTH_PATHS.has(normalizedPath)
+    ) {
+      setInMemoryAuthToken(null);
+      window.dispatchEvent(
+        new CustomEvent(AUTH_EXPIRED_EVENT, {
+          detail: { message: json.message || 'Session expired. Please sign in again.' },
+        })
+      );
+    }
+
     const err = new Error(json.message || `Request failed (${res.status})`) as Error & {
       code?: string;
       status?: number;

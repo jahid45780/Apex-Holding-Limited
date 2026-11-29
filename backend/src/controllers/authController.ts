@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import type { Request, Response } from 'express';
-import { getDatabaseStatus } from '../config/db';
+import { connectDatabase, getDatabaseStatus } from '../config/db';
 import { env } from '../config/env';
 import {
   clearAdminAuthCookie,
@@ -15,7 +15,15 @@ import { sendPasswordResetEmail } from '../services/emailService';
 import { seedInitialDatabaseIfEmpty } from '../services/seedService';
 
 export async function getSetupStatus(_req: Request, res: Response): Promise<void> {
-  const dbStatus = getDatabaseStatus();
+  let dbStatus = getDatabaseStatus();
+  if (dbStatus.configured && !dbStatus.connected) {
+    const reconnected = await connectDatabase();
+    if (reconnected) {
+      await seedInitialDatabaseIfEmpty();
+    }
+    dbStatus = getDatabaseStatus();
+  }
+
   if (!dbStatus.connected) {
     res.json({
       success: true,
@@ -70,7 +78,7 @@ export async function setupInitialAdmin(req: Request, res: Response): Promise<vo
   await seedInitialDatabaseIfEmpty();
 
   const token = signAdminToken(admin);
-  setAdminAuthCookie(res, token);
+  setAdminAuthCookie(res, token, req);
 
   await logAdminActivity({
     admin,
@@ -83,6 +91,7 @@ export async function setupInitialAdmin(req: Request, res: Response): Promise<vo
 
   res.status(201).json({
     success: true,
+    message: 'Super Admin account created successfully.',
     data: {
       token,
       admin: {
@@ -137,7 +146,7 @@ export async function loginAdmin(req: Request, res: Response): Promise<void> {
   await admin.save();
 
   const token = signAdminToken(admin);
-  setAdminAuthCookie(res, token);
+  setAdminAuthCookie(res, token, req);
 
   await logAdminActivity({
     admin,
@@ -150,6 +159,7 @@ export async function loginAdmin(req: Request, res: Response): Promise<void> {
 
   res.json({
     success: true,
+    message: 'Authenticated successfully.',
     data: {
       token,
       admin: {
@@ -164,8 +174,8 @@ export async function loginAdmin(req: Request, res: Response): Promise<void> {
   });
 }
 
-export async function logoutAdmin(_req: Request, res: Response): Promise<void> {
-  clearAdminAuthCookie(res);
+export async function logoutAdmin(req: Request, res: Response): Promise<void> {
+  clearAdminAuthCookie(res, req);
   res.json({ success: true, message: 'Logged out successfully.' });
 }
 

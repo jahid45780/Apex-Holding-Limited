@@ -21,27 +21,45 @@ import {
   WebsiteSettings,
 } from '../models';
 
-let seedRan = false;
+let seedCompleted = false;
+
+export async function seedInitialAdminFromEnv(): Promise<'created' | 'exists' | 'skipped'> {
+  if (!env.adminEmail || !env.adminPassword) {
+    return 'skipped';
+  }
+  if (env.adminPassword.length < 8) {
+    console.warn('[Seed] ADMIN_PASSWORD must be at least 8 characters. Skipping automatic admin seed.');
+    return 'skipped';
+  }
+
+  const normalizedEmail = env.adminEmail.toLowerCase();
+  const [existingByEmail, superAdminCount] = await Promise.all([
+    Admin.findOne({ email: normalizedEmail }),
+    Admin.countDocuments({ role: 'super_admin' }),
+  ]);
+
+  if (existingByEmail || superAdminCount > 0) {
+    return 'exists';
+  }
+
+  const passwordHash = await bcrypt.hash(env.adminPassword, 12);
+  await Admin.create({
+    name: env.adminName || 'Apex Super Admin',
+    email: normalizedEmail,
+    passwordHash,
+    role: 'super_admin',
+    status: 'active',
+    designation: 'Chief Systems Administrator',
+  });
+  console.log(`[Seed] Initial Super Admin provisioned for ${normalizedEmail}.`);
+  return 'created';
+}
 
 export async function seedInitialDatabaseIfEmpty(): Promise<void> {
-  if (seedRan) return;
-  seedRan = true;
+  await seedInitialAdminFromEnv();
 
-  // 1. Optional initial admin creation ONLY if env vars are explicitly configured
-  if (env.initialAdminEmail && env.initialAdminPassword) {
-    const adminCount = await Admin.countDocuments();
-    if (adminCount === 0) {
-      const passwordHash = await bcrypt.hash(env.initialAdminPassword, 12);
-      await Admin.create({
-        name: 'Apex Super Admin',
-        email: env.initialAdminEmail.toLowerCase(),
-        passwordHash,
-        role: 'super_admin',
-        status: 'active',
-        designation: 'Chief Systems Administrator',
-      });
-    }
-  }
+  if (seedCompleted) return;
+  seedCompleted = true;
 
   // 2. Hero Slides
   if ((await HeroSlide.countDocuments()) === 0) {

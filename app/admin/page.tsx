@@ -64,7 +64,7 @@ import {
   TrackingModule,
   WebsiteSettingsModule,
 } from '@/components/admin/SystemModules';
-import { apiFetch, setInMemoryAuthToken } from '@/lib/api-client';
+import { AUTH_EXPIRED_EVENT, apiFetch, setInMemoryAuthToken } from '@/lib/api-client';
 
 interface CurrentAdmin {
   id: string;
@@ -154,6 +154,16 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     fetchCurrentAdmin();
   }, [fetchCurrentAdmin]);
+
+  useEffect(() => {
+    const handleExpired = () => {
+      setInMemoryAuthToken(null);
+      setAdmin(null);
+      router.replace('/admin/login?expired=1');
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handleExpired);
+  }, [router]);
 
   const handleLogout = async () => {
     try {

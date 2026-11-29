@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useCallback, useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Loader2, Shield } from 'lucide-react';
+import { AlertCircle, ArrowLeft, CheckCircle2, KeyRound, Loader2, RefreshCw, Shield } from 'lucide-react';
 import ThemeToggle from '@/components/ThemeToggle';
 import { apiFetch, setInMemoryAuthToken } from '@/lib/api-client';
 
@@ -30,6 +30,7 @@ function AdminLoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const resetToken = searchParams?.get('resetToken') || '';
+  const sessionExpired = searchParams?.get('expired') === '1';
 
   const [status, setStatus] = useState<SetupStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(true);
@@ -44,20 +45,48 @@ function AdminLoginContent() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [infoMsg, setInfoMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState(
+    sessionExpired ? 'Your administrator session expired. Please sign in again.' : ''
+  );
+
+  const applySetupResponse = useCallback(
+    (data: SetupStatus) => {
+      setStatus(data);
+      if (data.dbConnected && data.needsSetup && !resetToken) {
+        setMode('setup');
+      } else if (data.dbConnected && !data.needsSetup && !resetToken) {
+        setMode((prev) => (prev === 'setup' ? 'login' : prev));
+      }
+    },
+    [resetToken]
+  );
+
+  const handleRetryConnection = async () => {
+    setLoadingStatus(true);
+    try {
+      const res = await apiFetch<SetupStatus>('/auth/setup-status');
+      applySetupResponse(res.data);
+    } catch {
+      setStatus({
+        dbConfigured: false,
+        dbConnected: false,
+        needsSetup: false,
+        dbError: 'API server unreachable.',
+      });
+    } finally {
+      setLoadingStatus(false);
+    }
+  };
 
   useEffect(() => {
-    let active = true;
+    let cancelled = false;
     apiFetch<SetupStatus>('/auth/setup-status')
       .then((res) => {
-        if (!active) return;
-        setStatus(res.data);
-        if (res.data.dbConnected && res.data.needsSetup && !resetToken) {
-          setMode('setup');
-        }
+        if (cancelled) return;
+        applySetupResponse(res.data);
       })
       .catch(() => {
-        if (!active) return;
+        if (cancelled) return;
         setStatus({
           dbConfigured: false,
           dbConnected: false,
@@ -66,12 +95,14 @@ function AdminLoginContent() {
         });
       })
       .finally(() => {
-        if (active) setLoadingStatus(false);
+        if (!cancelled) {
+          setLoadingStatus(false);
+        }
       });
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [resetToken]);
+  }, [applySetupResponse]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -217,12 +248,22 @@ function AdminLoginContent() {
                   </div>
                 </div>
               </div>
-              <Link
-                href="/"
-                className="inline-flex w-full min-h-[42px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
-              >
-                Continue Viewing Public Website
-              </Link>
+              <div className="flex flex-col gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void handleRetryConnection()}
+                  className="inline-flex w-full min-h-[42px] items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>Retry MongoDB Connection</span>
+                </button>
+                <Link
+                  href="/"
+                  className="inline-flex w-full min-h-[42px] items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200 dark:hover:bg-slate-800"
+                >
+                  Continue Viewing Public Website
+                </Link>
+              </div>
             </div>
           ) : (
             <div className="mt-6">

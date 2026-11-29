@@ -29,8 +29,10 @@ export function createApiRouterApp(): express.Express {
           return;
         }
         const allowedOrigins = [
+          env.clientUrl,
           env.frontendUrl,
           'http://localhost:3000',
+          'http://127.0.0.1:3000',
           'https://apexholdings.com',
         ].filter(Boolean);
 
@@ -48,6 +50,8 @@ export function createApiRouterApp(): express.Express {
         callback(corsError);
       },
       credentials: true,
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     })
   );
 
